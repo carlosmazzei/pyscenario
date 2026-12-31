@@ -211,3 +211,27 @@ async def test_handler_error_does_not_stop_processing(monkeypatch):
     await wait_until(lambda: handled == ["first", "second"])
     task.cancel()
     await task
+
+
+@pytest.mark.asyncio
+async def test_no_deprecated_telnetlib3_calls(server, ifsei, recwarn):
+    """Test that a full connection cycle raises no deprecation from the client."""
+    await ifsei.async_connect()
+    _, writer = await server.connections.get()
+    writer.write(b"*IFSEION\r\n>")
+    await wait_until(lambda: ifsei.is_connected)
+    await server.stop()
+    await wait_until(lambda: not ifsei.is_connected)
+    await server.start()
+    async with asyncio.timeout(5):
+        await server.connections.get()
+    await wait_until(lambda: ifsei.connection is not None)
+    await ifsei.async_close()
+
+    deprecated = [
+        f"{w.lineno}: {w.message}"
+        for w in recwarn
+        if issubclass(w.category, DeprecationWarning)
+        and w.filename.endswith("client.py")
+    ]
+    assert not deprecated
