@@ -83,10 +83,11 @@ jobs:
           curl -sSL https://install.python-poetry.org | python3 -
           export PATH=$PATH:$HOME/.local/bin
       - name: Check tag and version match
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          if [ "`poetry version -s`" != "${{ github.ref_name }}" ]; then
-            echo Tag ${{ github.ref_name }} does not match \
-            package version `poetry version -s`.
+          if [ "$(poetry version -s)" != "$TAG" ]; then
+            echo "Tag $TAG does not match package version $(poetry version -s)."
             exit 1
           else
             echo Package version and tag match.
