@@ -310,6 +310,21 @@ async def test_offline_commands_are_not_replayed(server, ifsei):
     assert b"OFFLINE" not in received
 
 
+@pytest.mark.asyncio
+async def test_queued_commands_are_discarded_on_connection_loss(server, ifsei):
+    """Test that commands still waiting to be sent are dropped with the connection."""
+    reader, _ = await connect(server, ifsei)
+    ifsei.set_send_delay(30)
+    await ifsei.async_send_command("FIRST")
+    await read_command(reader, "FIRST")
+    await ifsei.async_send_command("PENDING")
+    assert not ifsei.queue_manager.send_queue.empty()
+
+    await drop(server, ifsei)
+
+    assert ifsei.queue_manager.send_queue.empty()
+
+
 @pytest.mark.parametrize("section", ["lights", "shades"])
 def test_undeclared_zone_is_a_configuration_error(tmp_path, section):
     """Test that an unknown zone is reported as invalid configuration."""
