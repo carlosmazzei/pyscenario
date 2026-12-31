@@ -51,6 +51,7 @@ class IFSEI:
     is_closing (bool): Closing status.
     _send_delay (float): Delay for sending commands.
     _reconnect_task (Optional[Task]): Task for reconnecting.
+    _is_offline (bool): The connection was lost or refused; commands are discarded.
     _telnetclient (Optional[IFSEITelnetClient]): Telnet client.
     """
 
@@ -85,6 +86,7 @@ class IFSEI:
         self.is_closing: bool = False
         self._send_delay: float = IFSEI_ATTR_SEND_DELAY
         self._reconnect_task: Optional[Task] = None
+        self._is_offline: bool = False
         self._telnetclient: Optional[IFSEITelnetClient] = None
 
         logger.debug(
@@ -229,7 +231,9 @@ class IFSEI:
             )
 
             self.connection = (reader, writer)
-            self.process_task = asyncio.create_task(self._async_process_responses())
+            # The same task serves every connection, as the queues are shared
+            if self.process_task is None or self.process_task.done():
+                self.process_task = asyncio.create_task(self._async_process_responses())
             logger.info(
                 "[host=%s:%s] connected",
                 self.network_config.host,
@@ -244,6 +248,7 @@ class IFSEI:
                 self.network_config.tcp_port,
                 e,
             )
+            self._go_offline()
 
             if self.network_config.reconnect:
                 self._reconnect()
@@ -318,6 +323,8 @@ class IFSEI:
         -------
             IFSEITelnetClient: The created telnet client.
         """
+        # The factory runs once the socket is connected, so commands are accepted
+        self._is_offline = False
         self._telnetclient = IFSEITelnetClient(
             self.queue_manager, self.on_connection_lost, **kwargs
         )
@@ -337,8 +344,24 @@ class IFSEI:
             self.network_config.host,
             self.network_config.tcp_port,
         )
+        self._go_offline()
         self.set_is_connected(False)
-        self._reconnect()
+        if self.network_config.reconnect:
+            self._reconnect()
+        else:
+            self.connection = None
+
+    def _go_offline(self) -> None:
+        """Discard the pending commands, which would be stale after reconnecting."""
+        self._is_offline = True
+        discarded = 0
+        while not self.queue_manager.send_queue.empty():
+            self.queue_manager.send_queue.get_nowait()
+            discarded += 1
+        if discarded:
+            logger.warning(
+                "[commands=%d] offline, pending commands discarded", discarded
+            )
 
     async def _async_reconnect(self) -> None:
         """Asynchronously attempt to reconnect when the connection is lost."""
@@ -348,7 +371,7 @@ class IFSEI:
             self.network_config.tcp_port,
             self.network_config.reconnect_delay,
         )
-        while not self.is_closing:
+        while not self.is_closing and self.network_config.reconnect:
             try:
                 if await self.async_connect():
                     logger.info(
@@ -386,6 +409,10 @@ class IFSEI:
         Args:
             command (str): The command to send.
         """
+        if self._is_offline:
+            logger.warning("[cmd=%s] offline, command discarded", command)
+            return
+
         logger.debug("[cmd=%s] enqueued for send", command)
         await self.queue_manager.send_queue.put(command)
 
