@@ -70,7 +70,7 @@ Further down, there are instructions to release to the PyPI test server, or to c
 
 ### Release with Github actions
 
-To make a release via Github actions, you need to create a release in Github. When the release is published, the build-n-publish job in the [cicd](.github/workflows/cicd.yaml) workflow is run.
+To make a release via Github actions, you need to create a release in Github. When the release is published, the [cicd](.github/workflows/cicd.yaml) workflow runs the `build` job and then the `publish` job, after `test` and `lint` pass.
 
 To create a release in Github you need to create a tag.
 
@@ -94,10 +94,10 @@ E.g., for version `1.2.3` the tag must be `1.2.3`.
    make sure that the test workflow succeeds.
 5. In the Github [release tab](https://github.com/carlosmazzei/pyscenario/releases)
    click "Draft a new release". Fill in the form. When you click publish,
-   the `publish-to-pypi` workflow is run.
+   the `CI/CD` workflow is run.
 
-   It checks that the tag matches the version number and then builds and
-   publishes the package to
+   The `build` job checks that the tag matches the version number and builds
+   the package, and the `publish` job uploads it to
    [PyPI](https://pypi.org/project/pyscenario/).
 
 ## Using a custom package repository
@@ -130,13 +130,14 @@ See also [Using TestPyPI](https://packaging.python.org/en/latest/guides/using-te
 
 #### Releasing to a custom repo with Github actions
 
-To release to a custom repo with Github actions, you can follow the same process as described above for the default PyPI. The only necessary change is adding a `repository_url` entry to the `publish-to-pypi.yaml` file:
+To release to a custom repo with Github actions, you can follow the same process as described above for the default PyPI. The only necessary change is adding `password` and `repository-url` inputs to the publish step of the `publish` job in [cicd.yaml](.github/workflows/cicd.yaml):
 
 ```yaml
 - name: Publish package to TestPyPI
-  uses: pypa/gh-action-pypi-publish@release/v1
+  uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
   with:
-    user: __token__password: ${{ secrets.TEST_PYPI_API_TOKEN }}repository_url: https://test.pypi.org/legacy/
+    password: ${{ secrets.TEST_PYPI_API_TOKEN }}
+    repository-url: https://test.pypi.org/legacy/
 ```
 
 For use with Test PyPI you need an account and an API token from [test.pypi.org](https://test.pypi.org). Note that in the example above, that token is assumed to be stored in the `TEST_PYPI_API_TOKEN` secret in Github.
