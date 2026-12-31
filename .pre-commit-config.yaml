@@ -2,24 +2,24 @@ minimum_pre_commit_version: "3.0"
 repos:
 - repo: https://github.com/charliermarsh/ruff-pre-commit
   # Ruff version.
-  rev: 'v0.5.4'
+  rev: cbaa26132c4c2e41aec5c64ee91e2f1c47bf5cad # frozen: v0.5.4
   hooks:
   - id: ruff
   - id: ruff-format
   files: ^src/.*\.py$
 - repo: https://github.com/python-jsonschema/check-jsonschema
-  rev: 0.29.0
+  rev: 48c711a79eaa81865dc6a7a19d258cf8476f52e7 # frozen: 0.29.0
   hooks:
   - id: check-github-workflows
     # files: .gitlab-ci.yml
 - repo: https://github.com/adrienverge/yamllint.git
-  rev: v1.29.0
+  rev: b9e1fd18c1acbaa4b0028196f8925ce4e91970d9 # frozen: v1.29.0
   hooks:
   - id: yamllint
     args: [-d relaxed]
     verbose: true
 - repo: https://github.com/pre-commit/mirrors-mypy
-  rev: v1.10.1
+  rev: 6f546f30c2b142ad5b3edcf20e3d27cf1789b932 # frozen: v1.10.1
   hooks:
   - id: mypy
     # for args see https://mypy.readthedocs.io/en/stable/command_line.html
