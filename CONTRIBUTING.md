@@ -47,16 +47,16 @@ The test pipeline is configured in the
 
 On your local machine, you can run tests by running `make test`.
 
-This uses [Tox](https://tox.wiki/en/latest/) to run tests for a variety of Python versions.
+This uses [Tox](https://tox.wiki/en/latest/) to run the tests with Python 3.12.
 
-As a prerequisite you need to install all those Python version, e.g., with
+As a prerequisite you need to have that Python version installed, e.g., with
 [pyenv](https://github.com/pyenv/pyenv).
 
 To configure the Python versions under test, edit the [tox.ini](tox.ini).
 
 ### With Github actions
 
-After every push to Github, the [cicd.yaml](.github/workflows/cicd.yaml) workflow is run. It runs the tests in the [tests](tests) folder.
+After every push to Github, the [cicd.yaml](.github/workflows/cicd.yaml) workflow is run. It runs the pre-commit hooks and the tests in the [tests](tests) folder.
 
 It also uploads the code coverage report to [codecov](https://codecov.io).
 
@@ -123,8 +123,7 @@ twine upload --repository testpypi dist/*
 twine upload --repository-url <URL> dist/*
 ```
 
-In the context of this project, you can modify the `publish` target in the
-[Makefile](Makefile).
+In this project, build the distributions in `dist/` with `poetry build` before uploading them.
 
 See also [Using TestPyPI](https://packaging.python.org/en/latest/guides/using-testpypi/).
 
