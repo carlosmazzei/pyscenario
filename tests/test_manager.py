@@ -356,3 +356,28 @@ def test_version_is_semver_string():
     assert re.match(
         semver_pattern, version
     ), f'"{version}" is not a valid semver version'
+
+
+@pytest.mark.parametrize("missing", ["lights", "shades"])
+def test_from_config_without_optional_section(tmp_path, missing):
+    """Test that a config file without lights or shades still loads."""
+    data = {key: value for key, value in mock_device_config.items() if key != missing}
+    config_file = tmp_path / "devices.yaml"
+    config_file.write_text(yaml.safe_dump(data), encoding="utf-8")
+
+    manager = DeviceManager.from_config(str(config_file))
+
+    assert len(manager.lights) == (0 if missing == "lights" else 1)
+    assert len(manager.covers) == (0 if missing == "shades" else 1)
+
+
+def test_get_device_by_id_with_shared_id():
+    """Test that the device type selects between devices sharing an ID."""
+    light = Light("1", "Lamp", "Room", False, [])
+    cover = Cover("1", "Curtain", "Room", "0001", "0002", "0003")
+    manager = DeviceManager([light], [cover], {})
+
+    assert manager.get_device_by_id("1_room") is light
+    assert manager.get_device_by_id("1_room", LIGHT_DEVICES) is light
+    assert manager.get_device_by_id("1_room", COVER_DEVICES) is cover
+    assert manager.get_device_by_id("1_room", "unknown") is None

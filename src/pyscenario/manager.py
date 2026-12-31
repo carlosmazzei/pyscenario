@@ -251,7 +251,7 @@ class DeviceManager:
             logger.debug("[zones=%d] parsed zones", len(zones))
 
             lights = []
-            for light_data in data["lights"]:
+            for light_data in data.get("lights", []):
                 addresses = light_data.get("address", [])
                 for address in addresses:
                     address["state"] = 0
@@ -272,7 +272,7 @@ class DeviceManager:
                 )
 
             covers = []
-            for covers_data in data["shades"]:
+            for covers_data in data.get("shades", []):
                 cover = Cover(
                     unique_id=covers_data["id"],
                     name=covers_data["name"],
@@ -329,26 +329,34 @@ class DeviceManager:
 
         return None
 
-    def get_device_by_id(self, id: str) -> Device | None:
+    def get_device_by_id(
+        self, id: str, device_type: str | None = None
+    ) -> Device | None:
         """
         Get a device by its unique ID.
 
+        A light and a cover can share the same unique ID. Pass the device type to
+        select between them; without it, lights are searched first.
+
         Args:
             id (str): The unique ID of the device.
+            device_type (str | None): LIGHT_DEVICES, COVER_DEVICES, or None for both.
 
         Returns
         -------
             Device | None: The device with the specified ID, or None if not found.
         """
-        logger.debug("[device_id=%s] lookup", id)
-        for light in self.lights:
-            if light.unique_id == id:
-                logger.debug("[device_id=%s type=light] found", id)
-                return light
-        for cover in self.covers:
-            if cover.unique_id == id:
-                logger.debug("[device_id=%s type=cover] found", id)
-                return cover
+        logger.debug("[device_id=%s type=%s] lookup", id, device_type)
+        if device_type in (None, LIGHT_DEVICES):
+            for light in self.lights:
+                if light.unique_id == id:
+                    logger.debug("[device_id=%s type=light] found", id)
+                    return light
+        if device_type in (None, COVER_DEVICES):
+            for cover in self.covers:
+                if cover.unique_id == id:
+                    logger.debug("[device_id=%s type=cover] found", id)
+                    return cover
         logger.debug("[device_id=%s] not found", id)
         return None
 
