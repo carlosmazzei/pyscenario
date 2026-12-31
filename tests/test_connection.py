@@ -16,14 +16,12 @@ class FakeIFSEI:
         """Initialize the server state."""
         self.port = 0
         self.connections: asyncio.Queue = asyncio.Queue()
-        self._server = None
+        self._server: asyncio.Server | None = None
         self._writers: list = []
 
     async def start(self) -> None:
         """Listen on the same port as before, or on a free one."""
-        self._server = await asyncio.start_server(
-            self._accept, "127.0.0.1", self.port
-        )
+        self._server = await asyncio.start_server(self._accept, "127.0.0.1", self.port)
         self.port = self._server.sockets[0].getsockname()[1]
 
     async def _accept(self, reader, writer) -> None:
@@ -32,6 +30,7 @@ class FakeIFSEI:
 
     async def stop(self) -> None:
         """Drop the clients and stop listening."""
+        assert self._server is not None
         self._server.close()
         for writer in self._writers:
             writer.close()
@@ -55,8 +54,13 @@ async def read_command(reader, command: str) -> None:
 def make_device_manager() -> DeviceManager:
     """Create a device manager with two lights and a cover."""
     lights = [
-        Light(str(n), f"Light {n}", "Room", False,
-              [{"name": "w", "module": 1, "channel": n}])
+        Light(
+            str(n),
+            f"Light {n}",
+            "Room",
+            False,
+            [{"name": "w", "module": "1", "channel": str(n)}],
+        )
         for n in (1, 2)
     ]
     cover = Cover("1", "Curtain", "Room", "0001", "0002", "0003")
