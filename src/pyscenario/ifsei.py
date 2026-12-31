@@ -395,12 +395,12 @@ class IFSEI:
         while True:
             try:
                 response = await self.queue_manager.receive_queue.get()
-                await self._async_handle_response(response)
+                try:
+                    await self._async_handle_response(response)
+                except Exception as e:
+                    logger.error("error processing responses: %s", e)
             except asyncio.CancelledError:
                 logger.debug("process responses task cancelled")
-                break
-            except Exception as e:
-                logger.error("error processing responses: %s", e)
                 break
 
     async def _async_handle_response(self, response: str) -> None:

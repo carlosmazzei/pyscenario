@@ -227,6 +227,27 @@ class DeviceManager:
         self.covers = covers
         self.zones = zones
 
+    def _dispatch(self, device: Device, **kwargs: object) -> None:
+        """
+        Call a device subscriber, logging any error it raises.
+
+        A failing subscriber must not stop other devices from being updated
+        or prevent the connection from being re-established.
+
+        Args:
+            device (Device): Device whose subscriber is called.
+            **kwargs (object): Values passed to the subscriber.
+        """
+        if device.callback_ is None:
+            return
+
+        try:
+            device.callback_(**kwargs)
+        except Exception:
+            logger.exception(
+                "[device_id=%s kwargs=%s] subscriber raised", device.unique_id, kwargs
+            )
+
     @classmethod
     def from_config(cls, config_file: str):
         """
@@ -390,7 +411,7 @@ class DeviceManager:
                             light.unique_id,
                             kwargs,
                         )
-                        light.callback_(**kwargs)
+                        self._dispatch(light, **kwargs)
                     else:
                         logger.debug(
                             "[device_id=%s] no subscriber registered, skipping callback",
@@ -412,7 +433,7 @@ class DeviceManager:
                             channel,
                             state,
                         )
-                        cover.callback_(**kwargs)
+                        self._dispatch(cover, **kwargs)
                     else:
                         logger.debug(
                             "[device_id=%s] no subscriber registered, skipping callback",
@@ -430,7 +451,7 @@ class DeviceManager:
                             channel,
                             state,
                         )
-                        cover.callback_(**kwargs)
+                        self._dispatch(cover, **kwargs)
                     else:
                         logger.debug(
                             "[device_id=%s] no subscriber registered, skipping callback",
@@ -491,7 +512,7 @@ class DeviceManager:
                         cover.unique_id,
                         kwargs,
                     )
-                    cover.callback_(**kwargs)
+                    self._dispatch(cover, **kwargs)
                 else:
                     logger.debug(
                         "[device_id=%s] no subscriber registered, skipping callback",
@@ -521,8 +542,8 @@ class DeviceManager:
         )
         for light in self.lights:
             if light.callback_ is not None:
-                light.callback_(**kwargs)
+                self._dispatch(light, **kwargs)
 
         for cover in self.covers:
             if cover.callback_ is not None:
-                cover.callback_(**kwargs)
+                self._dispatch(cover, **kwargs)
