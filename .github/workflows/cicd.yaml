@@ -7,7 +7,6 @@ on: # events that trigger our pipeline: push on any branch and release creation
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   lint:
@@ -19,13 +18,15 @@ jobs:
         platform: [ubuntu-latest]
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
-        run: pip install pre-commit
+        run: python -m pip install "pre-commit==4.7.0"
       - name: Run pre-commit hooks
         run: pre-commit run --all-files
   test:
@@ -36,25 +37,26 @@ jobs:
         python-version:
           - "3.12"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: |
-          curl -sSL https://install.python-poetry.org | python3 -
-          export PATH=$PATH:$HOME/.local/bin
+          python -m pip install "poetry==2.5.4"
           poetry install
       - name: Run pytest
         run: |
           poetry run pytest --cov-report=xml --cov=pyscenario tests
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v7.1.1
+        uses: codecov/codecov-action@2320916714171c258d01dbd81040d64d798c6f8e # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
       - name: Install tox, tox-gh
-        run: python -m pip install tox tox-gh
+        run: python -m pip install "tox==4.71.1" "tox-gh==1.9.9"
       - name: Setup test suite
         run: python -mtox r --notest
       - name: Run test suite
@@ -70,23 +72,26 @@ jobs:
     if: github.event_name == 'release' && github.event.action == 'published'
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       # IMPORTANT: this permission is mandatory for Trusted Publishing
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Install poetry
-        run: |
-          curl -sSL https://install.python-poetry.org | python3 -
-          export PATH=$PATH:$HOME/.local/bin
+        run: python -m pip install "poetry==2.5.4"
       - name: Check tag and version match
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "`poetry version -s`" != "${{ github.ref_name }}" ]; then
-            echo Tag ${{ github.ref_name }} does not match \
-            package version `poetry version -s`.
+          if [ "$(poetry version -s)" != "$REF_NAME" ]; then
+            echo "Tag $REF_NAME does not match package version."
+            echo "Actual package version: $(poetry version -s)"
             exit 1
           else
             echo Package version and tag match.
@@ -94,4 +99,4 @@ jobs:
       - name: Build package
         run: poetry build
       - name: Publish package to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

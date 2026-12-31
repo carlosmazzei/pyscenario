@@ -166,6 +166,5 @@ data/**
 *.csv
 
 .~*
-poetry.lock
 .isort.cfg
 
