@@ -81,7 +81,7 @@ await ifsei.async_update_cover_state(cover.unique_id, int(cover.up))
 
 ### Supported devices
 
-The `IFSEI.load_devices()` function reads three sections: zones, lights, and shades (covers). Lights and shades are the devices managed by the IFSEI interface, and zones group them. The `lights` and `shades` keys must both be present (use an empty list, such as `shades: []`, if you have none), and every `zone` they refer to must be declared under `zones`.
+The `IFSEI.load_devices()` function reads three sections: zones, lights, and shades (covers). Lights and shades are the devices managed by the IFSEI interface, and zones group them. All three sections are optional, but every `zone` referred to by a light or shade must be declared under `zones`.
 
 > Device Manager supports only Light and Shade/Cover devices.
 
