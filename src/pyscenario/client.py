@@ -180,7 +180,7 @@ class IFSEITelnetClient(TelnetClient):
                 if response:
                     logger.debug("[response=%s] enqueueing for processing", response)
                     await self.queue_manager.receive_queue.put(response)
-                if self.reader.connection_closed:
+                if self.reader.at_eof():
                     logger.debug("reader closed, receive loop ending")
                     break
         except Exception as e:
@@ -204,10 +204,7 @@ class IFSEITelnetClient(TelnetClient):
                 elif self.protocol == Protocol.UDP:
                     raise NotImplementedError
                 response += char
-                if (
-                    response.endswith(RESPONSE_TERMINATOR)
-                    or self.reader.connection_closed
-                ):
+                if response.endswith(RESPONSE_TERMINATOR) or self.reader.at_eof():
                     break
             if response.endswith(RESPONSE_TERMINATOR):
                 response = response[: -len(RESPONSE_TERMINATOR)]
@@ -242,7 +239,7 @@ class IFSEITelnetClient(TelnetClient):
         try:
             self._stop_tasks()
             self.writer.close()
-            self.reader.close()
+            self.reader.feed_eof()
             logger.info("disconnected from IFSEI")
         except Exception as e:
             logger.error("failed to disconnect: %s", e)

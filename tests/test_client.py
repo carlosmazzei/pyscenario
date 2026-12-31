@@ -150,7 +150,7 @@ async def test_async_receive_data(telnet_client, monkeypatch):
     """Test receive data."""
     response = "TEST_RESPONSE"
     telnet_client.queue_manager.receive_queue = asyncio.Queue()
-    telnet_client.reader.connection_closed = True
+    telnet_client.reader.at_eof = MagicMock(return_value=True)
 
     # Replace _async_read_until_prompt using monkeypatch
     mock_read_until_prompt = AsyncMock(return_value=response)
@@ -174,8 +174,8 @@ async def test_async_receive_data(telnet_client, monkeypatch):
     queued_response = await telnet_client.queue_manager.receive_queue.get()
     assert queued_response == response
 
-    # Ensure reader.connection_closed is correctly tested
-    assert telnet_client.reader.connection_closed is True
+    # The loop stops once the reader reports EOF
+    telnet_client.reader.at_eof.assert_called_once()
 
 
 def test_connection_lost(telnet_client, monkeypatch):
@@ -223,7 +223,7 @@ async def test_async_close(telnet_client):
     """Test async close."""
     await telnet_client.async_close()
     telnet_client.writer.close.assert_called_once()
-    telnet_client.reader.close.assert_called_once()
+    telnet_client.reader.feed_eof.assert_called_once()
     assert telnet_client.task_manager.send_task is None
     assert telnet_client.task_manager.receive_task is None
 
@@ -234,7 +234,7 @@ async def test_async_read_until_prompt_tcp(telnet_client, monkeypatch):
     response = f"TEST_RESPONSE\n{RESPONSE_TERMINATOR}"
     telnet_client.reader = AsyncMock()
     telnet_client.reader.read = AsyncMock(side_effect=[char for char in response])
-    telnet_client.reader.connection_closed = False
+    telnet_client.reader.at_eof = MagicMock(return_value=False)
 
     result = await telnet_client._async_read_until_prompt()
 
@@ -248,7 +248,7 @@ async def test_async_read_until_prompt_tcp_crlf(telnet_client):
     response = f"TEST_RESPONSE\r\n{RESPONSE_TERMINATOR}"
     telnet_client.reader = AsyncMock()
     telnet_client.reader.read = AsyncMock(side_effect=[char for char in response])
-    telnet_client.reader.connection_closed = False
+    telnet_client.reader.at_eof = MagicMock(return_value=False)
 
     result = await telnet_client._async_read_until_prompt()
 
@@ -263,7 +263,7 @@ async def test_async_read_until_prompt_tcp_connection_closed(
     """Test _async_read_until_prompt when TCP connection is closed."""
     telnet_client.reader = AsyncMock()
     telnet_client.reader.read = AsyncMock(return_value=f"T\n{RESPONSE_TERMINATOR}")
-    telnet_client.reader.connection_closed = True
+    telnet_client.reader.at_eof = MagicMock(return_value=True)
 
     result = await telnet_client._async_read_until_prompt()
 
@@ -284,7 +284,7 @@ async def test_async_read_until_prompt_cancelled_error(telnet_client):
     """Test _async_read_until_prompt handling asyncio.CancelledError."""
     telnet_client.reader = AsyncMock()
     telnet_client.reader.read = AsyncMock(side_effect=asyncio.CancelledError)
-    telnet_client.reader.connection_closed = False
+    telnet_client.reader.at_eof = MagicMock(return_value=False)
 
     with pytest.raises(asyncio.CancelledError):
         await telnet_client._async_read_until_prompt()
@@ -295,7 +295,7 @@ async def test_async_read_until_prompt_exception(telnet_client):
     """Test _async_read_until_prompt handling generic exception."""
     telnet_client.reader = AsyncMock()
     telnet_client.reader.read = AsyncMock(side_effect=Exception("Read error"))
-    telnet_client.reader.connection_closed = False
+    telnet_client.reader.at_eof = MagicMock(return_value=False)
 
     with pytest.raises(Exception, match="Read error"):
         await telnet_client._async_read_until_prompt()
