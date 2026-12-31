@@ -13,6 +13,7 @@ Python Scenario Automation contains a library to interface with Scenario IFSEI C
 
 - [Installation](#installation)
 - [Usage](#usage)
+  - [Controlling devices](#controlling-devices)
   - [Supported devices](#supported-devices)
   - [Devices config file](#devices-config-file)
     - [Light](#light)
@@ -26,7 +27,7 @@ Python Scenario Automation contains a library to interface with Scenario IFSEI C
 
 ## Installation
 
-To install the package, use pip, which is the package installer for Python:
+pyscenario requires Python 3.12 or higher. To install the package, use pip, which is the package installer for Python:
 
 ```bash
 pip install pyscenario
@@ -39,9 +40,8 @@ This command will download and install the latest version of pyscenario from the
 To use the package, first import the necessary modules:
 
 ```python
-import pyscenario
+from pyscenario import NetworkConfiguration, Protocol
 from pyscenario.ifsei import IFSEI
-from pyscenario.network import NetworkConfiguration, Protocol
 ```
 
 To connect to an IFSEI device, you need to create an IFSEI instance with the appropriate network configuration. Here’s how you can do that:
@@ -63,9 +63,25 @@ await ifsei.async_connect()
 
 ```
 
+Only TCP is implemented. `Protocol.UDP` is accepted by the configuration, but sending and receiving over UDP raise `NotImplementedError`.
+
+### Controlling devices
+
+Each device has a `unique_id` made of its `id` and zone name, in lowercase and with spaces replaced by underscores (for example, `1_banho`). It is unique among lights and among covers, but a light and a cover can share the same value.
+
+```python
+# Lights: values from 0 to 100, always in the order [red, green, blue, white]
+light = ifsei.device_manager.lights[0]
+await ifsei.async_update_light_state(light.unique_id, [0, 0, 0, 80])
+
+# Shades / covers: send the address of cover.up, cover.stop or cover.down
+cover = ifsei.device_manager.covers[0]
+await ifsei.async_update_cover_state(cover.unique_id, int(cover.up))
+```
+
 ### Supported devices
 
-The `IFSEI.load_devices()` function will populate three entities: zones, lights, and shades (covers). Each of these entities represents a different type of device that can be managed by the IFSEI interface. All entities are optional, but they provide a structure to the configuration and management of the home automation system.
+The `IFSEI.load_devices()` function reads three sections: zones, lights, and shades (covers). Lights and shades are the devices managed by the IFSEI interface, and zones group them. The `lights` and `shades` keys must both be present (use an empty list, such as `shades: []`, if you have none), and every `zone` they refer to must be declared under `zones`.
 
 > Device Manager supports only Light and Shade/Cover devices.
 
@@ -73,7 +89,7 @@ The file `config_schema.py` contains the valid schema for the yaml file. This fi
 
 ### Devices config file
 
-To properly load and interact with devices, they must be defined in a YAML configuration file. Without this configuration, the integration will have no devices to interact with. The default file name is `scenario_device_config.yaml`.
+To properly load and interact with devices, they must be defined in a YAML configuration file. Without this configuration, the integration will have no devices to interact with. Pass the path of the file to `load_devices()`. If no path is given, it looks for `scenario_device_config.yaml` in the installed package directory, not in the current directory.
 
 **Example of device config file:**
 
@@ -126,17 +142,27 @@ shades:
 
 #### Light
 
-Light devices support both dimmable `(isDimmeable: bool)` and RGB `(isRGB: bool)` configurations. Each light should have at least one address, usually the `w` for the white channel. RGB lights should also have `r`, `g`, and `b` addresses.
+Light devices support both dimmable `(isDimmeable: bool)` and RGB `(isRGB: bool)` configurations. Each light must have at least one address, usually the `w` for the white channel. RGB lights should also have `r`, `g`, and `b` addresses.
 
-The update callback should support `**kwargs` with the following parameters:
+The update callback should support `**kwargs` with the following parameters. Each call carries only the values that changed:
 
-- IFSEI_ATTR_AVAILABLE: availability of the device
+- IFSEI_ATTR_AVAILABLE: availability of the device, as the string `"True"` or `"False"`
 - IFSEI_ATTR_BRIGHTNESS: white channel with value from 0 (off) to 100 (max brightness)
 - IFSEI_ATTR_RED: red channel with value from 0 (off) to 100 (max brightness)
 - IFSEI_ATTR_GREEN: green channel with value from 0 (off) to 100 (max brightness)
 - IFSEI_ATTR_BLUE: blue channel with value from 0 (off) to 100 (max brightness)
 
 ```python
+from typing import Any
+
+from pyscenario.const import (
+    IFSEI_ATTR_AVAILABLE,
+    IFSEI_ATTR_BLUE,
+    IFSEI_ATTR_BRIGHTNESS,
+    IFSEI_ATTR_GREEN,
+    IFSEI_ATTR_RED,
+)
+
 def light_update_callback(self, **kwargs: Any):
     brightness = kwargs.pop(IFSEI_ATTR_BRIGHTNESS, None)
     available = kwargs.pop(IFSEI_ATTR_AVAILABLE, None)
@@ -154,9 +180,9 @@ Optionally, you can map the physical relay module and channels using `module`, `
 
 The update callback should support `**kwargs` with the following parameters:
 
-- `IFSEI_ATTR_AVAILABLE`: Availability of the device.
+- `IFSEI_ATTR_AVAILABLE`: Availability of the device, as the string `"True"` or `"False"`.
 - `IFSEI_ATTR_COMMAND`: Command for the device (e.g., `IFSEI_COVER_DOWN`, `IFSEI_COVER_UP`, or `IFSEI_COVER_STOP`).
-- `IFSEI_ATTR_STATE`: State of the scene (e.g., `IFSEI_ATTR_SCENE_ACTIVE` or `IFSEI_ATTR_SCENE_INACTIVE`).
+- `IFSEI_ATTR_STATE`: State of the scene (`IFSEI_ATTR_SCENE_ACTIVE`, the string `"1"`, or `IFSEI_ATTR_SCENE_INACTIVE`, the string `"0"`).
 - `open_relay`: The state of the physical opening relay (e.g., `100` for active/ON, `0` for inactive/OFF) if configured.
 - `close_relay`: The state of the physical closing relay (e.g., `100` for active/ON, `0` for inactive/OFF) if configured.
 
@@ -187,9 +213,9 @@ ifsei.set_send_delay(0.2)
 
 ### Connection handling
 
-After the first connection is established, the IFSEI instance will try to reconnect in a separate monitoring thread if the connection is lost. This thread is created after the `on_connection_lost` is called.
+If the connection is lost, or an attempt to connect is refused or times out, the IFSEI instance tries to reconnect in a background asyncio task, waiting 10 seconds between attempts. Use `set_reconnect_options(reconnect, delay)` to change this behavior.
 
-Upon the first connection, the device should respond with `*IFSEION`, indicating that it is available. All devices in the device manager with registered callbacks will be notified.
+Upon connection, the device should respond with `*IFSEION`, indicating that it is available. The library then enables monitoring (`MON7`) and notifies all devices in the device manager that have a registered callback.
 
 To close the connection and stop all read, send, and processing tasks, call:
 
@@ -199,14 +225,14 @@ await ifsei.async_close()
 
 ### Device updates
 
-It is possible to add subscribers to each device so that they can be notified when specific state changes occur. Device availability and state status are sent to the callback when received by the IFSEI instance.
+Each device accepts one subscriber, which is notified when specific state changes occur. Calling `add_subscriber` again replaces it. The callback is called directly, so it must be a regular function, not a coroutine. Device availability and state status are sent to the callback when received by the IFSEI instance.
 
 **Example of adding a subscriber:**
 
 ```python
 light.add_subscriber(self.update_callback)
 
-def async_update_callback(self, **kwargs: Any):
+def update_callback(self, **kwargs: Any):
   """Update callback."""
   brightness = kwargs.pop(IFSEI_ATTR_BRIGHTNESS, None)
   available = kwargs.pop(IFSEI_ATTR_AVAILABLE, None)

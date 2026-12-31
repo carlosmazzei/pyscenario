@@ -113,8 +113,9 @@ DEFAULT_TRAVEL_TIME = 30.0
 class ScenarioCover(CoverEntity):
     """Representation of a Scenario Shade/Cover in Home Assistant."""
 
-    def __init__(self, shade_device: Any, travel_time: float = DEFAULT_TRAVEL_TIME) -> None:
+    def __init__(self, ifsei: Any, shade_device: Any, travel_time: float = DEFAULT_TRAVEL_TIME) -> None:
         """Initialize the cover."""
+        self._ifsei = ifsei
         self._device = shade_device
         self._travel_time = travel_time
         
@@ -213,15 +214,15 @@ class ScenarioCover(CoverEntity):
 
     async def async_open_cover(self, **kwargs: Any) -> None:
         """Write open command (legacy scenes remain unchanged)."""
-        await self._device.async_update_cover_state(self._device.unique_id, int(self._device.up))
+        await self._ifsei.async_update_cover_state(self._device.unique_id, int(self._device.up))
 
     async def async_close_cover(self, **kwargs: Any) -> None:
         """Write close command."""
-        await self._device.async_update_cover_state(self._device.unique_id, int(self._device.down))
+        await self._ifsei.async_update_cover_state(self._device.unique_id, int(self._device.down))
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
         """Write stop command."""
-        await self._device.async_update_cover_state(self._device.unique_id, int(self._device.stop))
+        await self._ifsei.async_update_cover_state(self._device.unique_id, int(self._device.stop))
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
         """Set cover position by calculating target difference and executing command."""
