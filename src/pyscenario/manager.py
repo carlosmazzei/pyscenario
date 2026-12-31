@@ -10,6 +10,7 @@ import logging
 from collections.abc import Callable
 
 import yaml
+from voluptuous import Invalid
 
 from .config_schema import device_config_schema
 from .const import (
@@ -270,6 +271,12 @@ class DeviceManager:
             zones_list = data.get("zones", [])
             zones = {zone["id"]: zone["name"] for zone in zones_list}
             logger.debug("[zones=%d] parsed zones", len(zones))
+
+            for device in data.get("lights", []) + data.get("shades", []):
+                if device["zone"] not in zones:
+                    raise Invalid(
+                        f"{device['name']!r} refers to undeclared zone {device['zone']}"
+                    )
 
             lights = []
             for light_data in data.get("lights", []):

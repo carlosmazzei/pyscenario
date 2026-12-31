@@ -4,9 +4,12 @@ import asyncio
 
 import pytest
 import pytest_asyncio
+import yaml
 from pyscenario import NetworkConfiguration
+from pyscenario.const import QUEUE_MAX_SIZE
 from pyscenario.ifsei import IFSEI
 from pyscenario.manager import Cover, DeviceManager, Light
+from voluptuous import Invalid
 
 
 class FakeIFSEI:
@@ -235,3 +238,89 @@ async def test_no_deprecated_telnetlib3_calls(server, ifsei, recwarn):
         and w.filename.endswith("client.py")
     ]
     assert not deprecated
+
+
+async def drop(server, ifsei) -> None:
+    """Drop the connection and wait for the client to notice."""
+    await server.stop()
+    await wait_until(lambda: not ifsei.is_connected)
+
+
+async def connect(server, ifsei):
+    """Connect and complete the ready handshake."""
+    await ifsei.async_connect()
+    reader, writer = await server.connections.get()
+    writer.write(b"*IFSEION\r\n>")
+    await read_command(reader, "MON7")
+    return reader, writer
+
+
+@pytest.mark.asyncio
+async def test_one_processing_task_across_reconnects(server, ifsei):
+    """Test that reconnecting does not add processing tasks."""
+    await connect(server, ifsei)
+    task = ifsei.process_task
+
+    for _ in range(3):
+        await drop(server, ifsei)
+        await server.start()
+        async with asyncio.timeout(5):
+            reader, writer = await server.connections.get()
+        writer.write(b"*IFSEION\r\n>")
+        await read_command(reader, "MON7")
+
+    assert ifsei.process_task is task
+    assert not task.done()
+
+
+@pytest.mark.asyncio
+async def test_no_reconnect_after_lost_connection_when_disabled(server, ifsei):
+    """Test that turning reconnect off also applies to established connections."""
+    ifsei.set_reconnect_options(False, 0.05)
+    await connect(server, ifsei)
+
+    await drop(server, ifsei)
+    await server.start()
+    await asyncio.sleep(0.2)
+
+    assert server.connections.empty()
+    assert ifsei._reconnect_task is None
+    assert ifsei.connection is None
+
+
+@pytest.mark.asyncio
+async def test_offline_commands_are_not_replayed(server, ifsei):
+    """Test that commands sent while offline are discarded without blocking."""
+    await connect(server, ifsei)
+    await drop(server, ifsei)
+
+    async with asyncio.timeout(1):
+        for _ in range(QUEUE_MAX_SIZE + 1):
+            await ifsei.async_send_command("OFFLINE")
+
+    await server.start()
+    async with asyncio.timeout(5):
+        reader, writer = await server.connections.get()
+    writer.write(b"*IFSEION\r\n>")
+    await wait_until(lambda: ifsei.is_connected)
+    await ifsei.async_send_command("ONLINE")
+
+    async with asyncio.timeout(5):
+        received = await reader.readuntil(b"ONLINE\r")
+    assert b"OFFLINE" not in received
+
+
+@pytest.mark.parametrize("section", ["lights", "shades"])
+def test_undeclared_zone_is_a_configuration_error(tmp_path, section):
+    """Test that an unknown zone is reported as invalid configuration."""
+    device = {"id": 1, "name": "Lamp", "zone": 9}
+    if section == "lights":
+        address = {"name": "w", "module": 1, "channel": 1, "isDimmeable": False}
+        device |= {"isRGB": False, "address": [address]}
+    else:
+        device |= {"address1": "1", "address2": "2", "address3": "3"}
+    config = tmp_path / "devices.yaml"
+    config.write_text(yaml.safe_dump({section: [device]}))
+
+    with pytest.raises(Invalid, match="undeclared zone 9"):
+        DeviceManager.from_config(str(config))

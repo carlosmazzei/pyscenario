@@ -213,7 +213,9 @@ ifsei.set_send_delay(0.2)
 
 ### Connection handling
 
-If the connection is lost, or an attempt to connect is refused or times out, the IFSEI instance tries to reconnect in a background asyncio task, waiting 10 seconds between attempts. Use `set_reconnect_options(reconnect, delay)` to change this behavior.
+If the connection is lost, or an attempt to connect is refused or times out, the IFSEI instance tries to reconnect in a background asyncio task, waiting 10 seconds between attempts. Use `set_reconnect_options(reconnect, delay)` to change the delay or to turn reconnection off.
+
+While the connection is down, pending and new commands are discarded with a warning, so that they are not applied later, when the device is reachable again.
 
 Upon connection, the device should respond with `*IFSEION`, indicating that it is available. The library then enables monitoring (`MON7`) and notifies all devices in the device manager that have a registered callback.
 
