@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
-        run: pip install pre-commit
+        run: python -m pip install "pre-commit==4.7.0"
       - name: Run pre-commit hooks
         run: pre-commit run --all-files
   test:
@@ -56,7 +56,7 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
       - name: Install tox, tox-gh
-        run: python -m pip install tox tox-gh
+        run: python -m pip install "tox==4.71.1" "tox-gh==1.9.9"
       - name: Setup test suite
         run: python -mtox r --notest
       - name: Run test suite
